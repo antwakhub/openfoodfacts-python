@@ -369,12 +369,11 @@ def get_asset_from_url(
     error_raise: bool = True,
     session: Optional[requests.Session] = None,
     auth: Optional[tuple[str, str]] = None,
+    timeout: Optional[Union[float, tuple[float, float]]] = 10,
 ) -> AssetDownloadItem:
+    active_session = session if session is not None else http_session
     try:
-        if session:
-            r = session.get(asset_url, auth=auth)
-        else:
-            r = requests.get(asset_url, auth=auth)
+        r = active_session.get(asset_url, auth=auth, timeout=timeout)
     except (
         requests.exceptions.ConnectionError,
         requests.exceptions.SSLError,
@@ -408,16 +407,20 @@ def get_image_from_url(
     error_raise: bool = True,
     session: Optional[requests.Session] = None,
     return_struct: bool = False,
+    timeout: Optional[Union[float, tuple[float, float]]] = 10,
 ) -> Union[ImageDownloadItem, "Image.Image", None]:
     """Fetch an image from `image_url` and load it.
 
     :param image_url: URL of the image to load.
     :param error_raise: if True, raises a `AssetLoadingException` if an error
-      occured, defaults to False. If False, None is returned if an error
+      occured, defaults to True. If False, None is returned if an error
       occured.
-    :param session: requests Session to use, by default no session is used.
+    :param session: requests Session to use, defaults to the shared
+        `http_session` (which sets the `openfoodfacts-python` User-Agent).
     :param return_struct: if True, return a `ImageDownloadItem` object
         containing the image, image bytes and the response object.
+    :param timeout: request timeout in seconds (or `(connect, read)` tuple),
+        defaults to 10.
     :return: the loaded image, or None if an error occured and `error_raise`
         is False. If `return_struct` is True, return a `ImageDownloadItem`
         object.
@@ -425,7 +428,7 @@ def get_image_from_url(
     if not _pillow_available:
         raise ImportError("Pillow is required to load images")
 
-    asset_item = get_asset_from_url(image_url, error_raise, session)
+    asset_item = get_asset_from_url(image_url, error_raise, session, timeout=timeout)
     response = asset_item.response
     if response is None or asset_item.error:
         if return_struct:

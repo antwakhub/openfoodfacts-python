@@ -8,6 +8,7 @@ from PIL import Image
 
 from openfoodfacts.utils import (
     AssetLoadingException,
+    get_asset_from_url,
     get_image_from_url,
     should_download_file,
 )
@@ -131,3 +132,52 @@ def test_should_download_file():
             )
             is False
         )
+
+
+def test_get_asset_from_url_default_session_and_timeout(requests_mock):
+    url = "https://example.com/asset.bin"
+    requests_mock.get(url, content=b"hello")
+
+    item = get_asset_from_url(url)
+    assert item.response is not None
+    assert item.response.content == b"hello"
+    last_request = requests_mock.last_request
+    assert last_request is not None
+    assert last_request.headers["User-Agent"] == "openfoodfacts-python"
+    assert last_request.timeout == 10
+
+
+def test_get_asset_from_url_custom_session_and_timeout(requests_mock):
+    url = "https://example.com/custom.bin"
+    requests_mock.get(url, content=b"world")
+
+    custom_session = requests.Session()
+    custom_session.headers.update({"User-Agent": "custom-agent/1.0"})
+
+    item = get_asset_from_url(url, session=custom_session, timeout=25)
+    assert item.response is not None
+    assert item.response.content == b"world"
+    last_request = requests_mock.last_request
+    assert last_request is not None
+    assert last_request.headers["User-Agent"] == "custom-agent/1.0"
+    assert last_request.timeout == 25
+
+
+def test_get_image_from_url_user_agent_and_timeout(requests_mock):
+    image_url = "https://example.com/img.jpg"
+    buf = io.BytesIO()
+    Image.new("RGB", (10, 10), "white").save(buf, format="JPEG")
+    requests_mock.get(image_url, content=buf.getvalue())
+
+    image = get_image_from_url(image_url, timeout=3.5)
+    assert isinstance(image, Image.Image)
+    last_request = requests_mock.last_request
+    assert last_request is not None
+    assert last_request.headers["User-Agent"] == "openfoodfacts-python"
+    assert last_request.timeout == 3.5
+
+    timeout_url = "https://example.com/slow.jpg"
+    requests_mock.get(timeout_url, exc=requests.exceptions.Timeout)
+    with pytest.raises(AssetLoadingException):
+        get_image_from_url(timeout_url, timeout=1)
+    assert get_image_from_url(timeout_url, error_raise=False, timeout=1) is None
